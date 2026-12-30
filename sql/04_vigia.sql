@@ -2,7 +2,7 @@
 -- última señal de una actividad de afuera: su control.senal con el mismo nombre o, mientras su condición provisoria siga encendida, la huella que deja en la base
 create or replace function control._huella(p text) returns timestamptz language plpgsql stable set search_path to 'pg_catalog' as $fn$
 begin
-  if p = 'Lector de Laudus' and control._activa('laudus_lector') then return (select max(ultimo_latido) from comex.comex_laudus_agente); end if;
+  if p = 'Lector de Laudus' and control._activa('laudus_lector') then return (select max(ultimo_latido) from laudus.lector_latido); end if;
   if p = 'Escritor de Laudus' and control._activa('laudus_escritor') then return (select max(ultimo_latido) from laudus.escritor_latido); end if;
   if p = 'COMEX · barrido diario de correo' and control._activa('comex_barrido') then return (select max(procesado_en) from comex.comex_correo_barrido where thread_id like 'resumen:%'); end if;
   return null;
@@ -54,7 +54,7 @@ begin
            case when r.http >= 400 then 'rojo' when r.http < 400 then 'verde' else 'gris' end, null::bigint, null::text, null::date
       from g left join control._relojes() r on r.jobid = g.jobid;
 
-  return query select 'borde'::text, 'CONTROL'::text, 'usuarios'::text, 'Función de borde · la llaman la pestaña Usuarios y la app de despachos'::text, null::text, null::text, null::timestamptz,
+  return query select 'borde'::text, 'CONTROL'::text, 'usuarios'::text, 'Función de borde · la llama la pestaña Usuarios'::text, null::text, null::text, null::timestamptz,
       'sin registro'::text, 'gris'::text, null::bigint, 'Crea cuentas y pone claves'::text, null::date;
 
   return query select 'declarado'::text, s.dueno, s.nombre, case s.donde when 'claude' then 'Claude' else 'Windows' end || case when s.horario is null then '' else ' · por hora' end, s.horario, 'Chile'::text, coalesce(n.ultima_en, h.t),
@@ -113,7 +113,7 @@ begin
   -- ---------- provisorias: cada dueño apaga la suya con control.relevar ----------
   if control._activa('laudus_lector') then
   begin return query select 'latido:lector'::text, 'rojo'::text, 'LAUDUSLOCO'::text, 'El lector de Laudus no da señal'::text, 'Mientras siga así, nadie recibe datos nuevos de Laudus.'::text, x.t, false
-      from (select max(ultimo_latido) t from comex.comex_laudus_agente) x where laboral and coalesce(x.t, '-infinity') < now() - lat;
+      from (select max(ultimo_latido) t from laudus.lector_latido) x where laboral and coalesce(x.t, '-infinity') < now() - lat;
   exception when others then return query select * from control._ilegible('lector', sqlerrm); end;
   end if;
   if control._activa('laudus_escritor') then
@@ -125,7 +125,7 @@ begin
   begin return query select 'token:laudus'::text, case when x.v <= now() then 'rojo' else 'ambar' end, 'LAUDUSLOCO'::text,
       case when x.v <= now() then 'El token de Laudus está vencido' else 'El token de Laudus vence en menos de 24 horas' end,
       'Vence el ' || to_char(x.v at time zone 'America/Santiago', 'DD-MM HH24:MI') || '.', least(x.v - interval '24 hours', now()), false
-      from (select a.token_vence v from comex.comex_laudus_agente a order by a.ultimo_latido desc limit 1) x where x.v < now() + interval '24 hours';
+      from (select a.token_vence v from laudus.lector_latido a order by a.ultimo_latido desc limit 1) x where x.v < now() + interval '24 hours';
   exception when others then return query select * from control._ilegible('token', sqlerrm); end;
   end if;
   if control._activa('banco_carga') then
@@ -189,7 +189,7 @@ end $fn$;
 
 create or replace function control._vigia() returns void language plpgsql security definer set search_path to 'pg_catalog' as $fn$
 begin
-  -- el vigía nunca quita relojes: eso solo lo decide Jose en la página (rechazar o matar)
+  -- el vigía nunca quita relojes: eso solo se decide en la página (rechazar o matar)
   delete from control.horarios_vistos h where not exists (select 1 from cron.job j where j.jobid = h.jobid);
   insert into control.horarios_vistos as h (jobid, horario, activo) select j.jobid, j.schedule, j.active from cron.job j
     on conflict (jobid) do update set horario = excluded.horario, activo = excluded.activo, visto_desde = now()
