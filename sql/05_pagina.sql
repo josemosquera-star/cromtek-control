@@ -13,9 +13,10 @@ create or replace function control.ctl_avisos() returns jsonb language plpgsql s
 begin
   perform control._autorizado();
   return (select coalesce(jsonb_agg(to_jsonb(t) order by t.gravedad = 'rojo' desc, t.desde desc nulls first), '[]') from (
-    select a.origen, a.clave, a.gravedad, a.dueno, a.titulo, a.detalle, a.abierto_en desde, a.veces, a.ultima_en, true se_puede_ver, a.visto_en from control.avisos a where a.origen = 'canal' and a.cerrado_en is null
+    select a.origen, a.clave, a.gravedad, a.dueno, a.titulo, a.detalle, a.abierto_en desde, a.veces, a.ultima_en, true se_puede_ver, a.visto_en from control.avisos a where a.origen = 'canal' and a.cerrado_en is null and not control._descartada(a.dueno, a.clave)
     union all select 'control', c.clave, c.gravedad, c.dueno, c.titulo, c.detalle, coalesce(c.desde, a.abierto_en), 1, null, c.se_puede_ver, a.visto_en
-      from control._condiciones() c left join control.avisos a on a.origen = 'control' and a.dueno = c.dueno and a.clave = c.clave and a.cerrado_en is null) t);
+      from control._condiciones() c left join control.avisos a on a.origen = 'control' and a.dueno = c.dueno and a.clave = c.clave and a.cerrado_en is null
+     where not control._descartada(c.dueno, c.clave)) t);
 end $fn$;
 
 drop function if exists control.ctl_visto(text);
@@ -31,6 +32,35 @@ begin
   if not found then raise exception 'Ese aviso ya no está abierto o no se puede marcar'; end if;
   insert into control.avisos as a (origen, dueno, clave, gravedad, titulo, detalle, abierto_en, visto_en, visto_por) values ('control', c.dueno, c.clave, c.gravedad, c.titulo, c.detalle, coalesce(c.desde, now()), now(), e)
     on conflict (origen, dueno, clave) do update set visto_en = now(), visto_por = e, cerrado_en = null;
+end $fn$;
+
+-- «No corresponde»: bloquea la pareja dueño + clave hasta que se deshaga
+create or replace function control.ctl_descartar(p_clave text, p_dueno text, p_origen text) returns void language plpgsql security definer set search_path to 'pg_catalog' as $fn$
+declare e text := control._autorizado(); c record;
+begin
+  if p_origen = 'canal' then
+    update control.avisos set descartada_en = now(), descartada_por = e where origen = 'canal' and dueno = p_dueno and clave = p_clave and cerrado_en is null;
+    if not found then raise exception 'Ese aviso ya no está abierto'; end if;
+    return;
+  end if;
+  select * into c from control._condiciones() x where x.clave = p_clave and x.dueno = p_dueno;
+  if not found then raise exception 'Ese aviso ya no está abierto'; end if;
+  insert into control.avisos as a (origen, dueno, clave, gravedad, titulo, detalle, abierto_en, descartada_en, descartada_por) values ('control', c.dueno, c.clave, c.gravedad, c.titulo, c.detalle, coalesce(c.desde, now()), now(), e)
+    on conflict (origen, dueno, clave) do update set descartada_en = now(), descartada_por = e;
+end $fn$;
+
+create or replace function control.ctl_descartadas() returns jsonb language plpgsql stable security definer set search_path to 'pg_catalog' as $fn$
+begin
+  perform control._autorizado();
+  return (select coalesce(jsonb_agg(jsonb_build_object('clave', a.clave, 'dueno', a.dueno, 'titulo', a.titulo, 'cuando', a.descartada_en) order by a.descartada_en desc), '[]') from control.avisos a where a.descartada_en is not null);
+end $fn$;
+
+-- deshacer: si el problema sigue abierto, la alerta vuelve a verse
+create or replace function control.ctl_corresponde(p_clave text, p_dueno text) returns void language plpgsql security definer set search_path to 'pg_catalog' as $fn$
+begin
+  perform control._autorizado();
+  update control.avisos set descartada_en = null, descartada_por = null, visto_en = null, visto_por = null where dueno = p_dueno and clave = p_clave and descartada_en is not null;
+  if not found then raise exception 'Esa alerta no estaba marcada'; end if;
 end $fn$;
 
 -- ---------- pestaña «Solicitudes» ----------

@@ -12,12 +12,19 @@ begin
 end $fn$;
 
 -- ---------- alertas ----------
+create or replace function control._descartada(p_dueno text, p_clave text) returns boolean language sql stable set search_path to 'pg_catalog' as $fn$
+  select exists (select 1 from control.avisos where dueno = p_dueno and clave = p_clave and descartada_en is not null) $fn$;
+
+create or replace function control.descartadas_de(p_dueno text) returns table (clave text, titulo text, cuando timestamptz) language sql stable set search_path to 'pg_catalog' as $fn$
+  select a.clave, a.titulo, a.descartada_en from control.avisos a where a.dueno = control._norm(p_dueno) and a.descartada_en is not null order by a.descartada_en desc $fn$;
+
 create or replace function control.avisar(p_dueno text, p_clave text, p_gravedad text, p_titulo text, p_detalle text default null) returns text
 language plpgsql set search_path to 'pg_catalog' as $fn$
 declare d text := control._norm(p_dueno); c text := control._clave(p_clave); r record;
 begin
   if p_gravedad is null or p_gravedad not in ('rojo', 'ambar') then raise exception 'La gravedad es ''rojo'' o ''ambar'''; end if;
   if btrim(coalesce(p_titulo, '')) = '' then raise exception 'Falta el título'; end if;
+  if control._descartada(d, c) then return 'no_corresponde'; end if;
   insert into control.avisos as a (origen, dueno, clave, gravedad, titulo, detalle) values ('canal', d, c, p_gravedad, left(btrim(p_titulo), 200), left(p_detalle, 2000))
   on conflict (origen, dueno, clave) do update set gravedad = excluded.gravedad, titulo = excluded.titulo, detalle = excluded.detalle, ultima_en = now(),
     veces = case when a.cerrado_en is null then a.veces + 1 else 1 end,

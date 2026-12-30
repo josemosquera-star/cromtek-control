@@ -13,9 +13,12 @@ select control.avisar('PAGOS', 'saldo-bci', 'rojo', 'El saldo de BCI no cuadra',
 select control.resolver('PAGOS', 'saldo-bci', 'Cuadró con la lectura de las 18:20');
 -- «Estoy vivo». Si no vuelve en 30 minutos se abre una alerta roja sola, y se cierra cuando vuelve.
 select control.senal('LAUDUSLOCO', 'lector', 30, 'Lector de Laudus');
+-- Lo que Jose marcó «No corresponde»: deja de generarlo.
+select clave, titulo from control.descartadas_de('PAGOS');
 ```
 
 - Gravedad: `rojo` o `ambar`. Título corto y en palabras de Jose: qué pasó.
+- `avisar` devuelve `abierta`, `actualizada: N veces`, `reabierta` o **`no_corresponde`**: Jose la descartó, no se muestra, y no la publiques más. Vale para esa pareja dueño + clave: usa una clave distinta por cada caso, no una para todo.
 - No avises lo que falló una vez y se recuperó solo.
 - Para dejar de esperar una señal: `control.resolver` con la misma clave.
 - Dentro de una función tuya, que un error del canal no bote tu trabajo: `begin perform control.avisar(…); exception when others then null; end;`

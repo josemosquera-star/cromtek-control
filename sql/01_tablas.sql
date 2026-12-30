@@ -16,6 +16,8 @@ alter table control.avisos add column if not exists origen text not null default
 alter table control.avisos add column if not exists veces integer not null default 1;
 alter table control.avisos add column if not exists ultima_en timestamptz not null default now();
 alter table control.avisos add column if not exists nota_cierre text;
+alter table control.avisos add column if not exists descartada_en timestamptz;      -- «No corresponde»: no se muestra ni se vuelve a abrir
+alter table control.avisos add column if not exists descartada_por text;
 drop index if exists control.avisos_abierto;
 create unique index if not exists avisos_llave on control.avisos (origen, dueno, clave);
 
