@@ -153,6 +153,14 @@ begin
     from control.declarados d cross join lateral (select control._huella(d.huella) t) h;
 end $fn$;
 
+-- funciones que todavía usan el nombre viejo de la cola de Laudus. El nombre va partido para que esta función no se cuente a sí misma; los comentarios no cuentan.
+create or replace function control._nombre_viejo() returns table (n bigint, detalle text) language sql stable set search_path to 'pg_catalog' as $fn$
+  with f as (select control._dueno(s.nspname) dueno, s.nspname || '.' || p.proname nombre from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+              where p.prokind in ('f', 'p') and s.nspname not in ('pg_catalog', 'information_schema')
+                and regexp_replace(p.prosrc, '--[^\n]*', '', 'g') ~ ('\mcomex_' || 'laudus_(cola|agente)\M')),
+  g as (select f.dueno, count(*) c, string_agg(f.nombre, ', ' order by f.nombre) lista from f group by 1)
+  select coalesce(sum(g.c), 0)::bigint, string_agg(g.dueno || ' (' || g.c || '): ' || g.lista, ' · ' order by g.dueno) from g $fn$;
+
 -- ---------- pestaña «Avisos»: cada bloque es una condición fija ----------
 -- Si un esquema ajeno cambia y un bloque no se puede leer, sale un aviso en vez de caerse la página.
 create or replace function control._condiciones() returns table (clave text, gravedad text, dueno text, titulo text, detalle text, desde timestamptz, se_puede_ver boolean)
@@ -227,6 +235,12 @@ begin
   begin return query select 'duplicado:' || p.id, 'ambar'::text, 'COMEX'::text, 'Posible código duplicado: ' || p.sku || ' y ' || p.cand_sku, p.motivo, p.creado, false
       from comex.comex_pn_alerta_dup p where p.estado not in ('descartada', 'unificada') and p.creado >= control._ajuste('duplicados_desde')::timestamptz;
   exception when others then return query select * from control._ilegible('códigos duplicados', sqlerrm); end;
+
+  -- solo aplica cuando exista la tabla nueva
+  begin return query select 'nombre_viejo:cola'::text, 'ambar'::text, 'LAUDUSLOCO'::text,
+      case when v.n = 1 then '1 función todavía usa' else v.n || ' funciones todavía usan' end || ' el nombre viejo de la cola de Laudus (comex.comex_' || 'laudus_cola o comex.comex_' || 'laudus_agente)',
+      v.detalle, null::timestamptz, false from control._nombre_viejo() v where to_regclass('laudus.lecturas') is not null and v.n > 0;
+  exception when others then return query select * from control._ilegible('nombre viejo de la cola', sqlerrm); end;
 end $fn$;
 
 create or replace function control._ilegible(p_que text, p_error text) returns table (clave text, gravedad text, dueno text, titulo text, detalle text, desde timestamptz, se_puede_ver boolean)
