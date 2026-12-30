@@ -15,7 +15,7 @@
   header { background: var(--papel); border-bottom: 1px solid var(--linea); position: sticky; top: 0; z-index: 5; }
   .barra { max-width: 1100px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; }
   .marca { font-weight: 700; } .marca small { color: var(--suave); font-weight: 500; margin-left: 6px; }
-  nav { display: flex; gap: 4px; flex: 1; }
+  nav { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
   nav button { border: 0; background: none; padding: 8px 12px; border-radius: 8px; font: inherit; color: var(--suave); cursor: pointer; white-space: nowrap; }
   nav button.activo { background: var(--acento-suave); color: var(--acento); font-weight: 600; }
   .cuenta { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--rojo); color: #fff; font-size: 12px; font-weight: 600; text-align: center; margin-left: 4px; }
@@ -48,6 +48,15 @@
   td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   details { margin-top: 8px; color: var(--suave); font-size: 13px; } summary { cursor: pointer; padding: 4px 0; }
   details .marco { padding: 8px 14px; } details .marco div { padding: 3px 0; overflow-wrap: anywhere; }
+  .fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .fila input[type=date] { padding: 6px 8px; }
+  button.b.verde { background: var(--verde); border-color: var(--verde); color: #fff; } button.b.rojo { color: var(--rojo); border-color: #e9c4c1; }
+  .caja { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 14px 16px; margin-bottom: 10px; }
+  .caja .t { font-weight: 600; } .caja .d { color: var(--suave); font-size: 13px; margin: 3px 0; } .caja .fila { margin-top: 10px; }
+  pre { margin: 8px 0 0; padding: 10px 12px; background: #fafbfc; border: 1px solid var(--linea); border-radius: 8px; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+  .nota { background: var(--acento-suave); color: var(--acento); padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
+  table.per { table-layout: auto; min-width: 0; } table.per th, table.per td { width: auto !important; text-align: center; padding: 8px 5px; font-size: 13px; } table.per th:first-child, table.per td:first-child { text-align: left; min-width: 185px; padding-left: 12px; position: sticky; left: 0; background: var(--papel); }
+  table.per th small { display: block; font-weight: 400; font-size: 11px; } table.per td small { font-size: 11px; } table.per th.g { border-left: 1px solid var(--linea); color: var(--tinta); font-weight: 600; } table.per td.g { border-left: 1px solid var(--linea); }
+  table.per input { width: 18px; height: 18px; accent-color: var(--acento); cursor: pointer; } table.per input:disabled { cursor: default; }
   .error { background: var(--rojo-suave); color: var(--rojo); padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
   .vacio { color: var(--suave); padding: 40px; text-align: center; }
   #entrar { max-width: 360px; margin: 12vh auto; background: var(--papel); border: 1px solid var(--linea); border-radius: 14px; padding: 26px; display: grid; gap: 12px; }
@@ -68,7 +77,7 @@
 <div id="app" class="oculto">
   <header><div class="barra">
     <div class="marca">Control<small>Cromtek</small></div>
-    <nav><button data-tab="corre">Qué corre</button><button data-tab="avisos">Avisos<span id="cuenta"></span></button></nav>
+    <nav><button data-tab="corre">Qué corre</button><button data-tab="avisos">Avisos<span id="cuenta"></span></button><button data-tab="solicitudes">Solicitudes<span id="cuenta-s"></span></button><button data-tab="usuarios">Usuarios</button></nav>
     <div class="quien"><span id="yo"></span><button class="b" id="salir">Salir</button></div>
   </div></header>
   <main>
@@ -76,6 +85,21 @@
     <p id="vigia"></p>
     <section id="tab-corre"></section>
     <section id="tab-avisos"></section>
+    <section id="tab-solicitudes"></section>
+    <section id="tab-usuarios">
+      <div id="permisos"></div>
+      <h2>Crear una cuenta o cambiar una clave</h2>
+      <form id="cuenta-form" class="caja" autocomplete="off">
+        <div class="d">Si el correo ya está en la lista, solo cambia la clave. Una cuenta nueva parte sin ningún permiso.</div>
+        <div class="fila">
+          <label>Correo <input name="email" type="email" required pattern=".+@cromtek\.cl" title="Un correo @cromtek.cl"></label>
+          <label>Nombre <input name="nombre" maxlength="80"></label>
+          <label>Clave nueva <input name="clave" type="password" minlength="8" required autocomplete="new-password"></label>
+          <button class="b primario" type="submit" style="align-self:end">Guardar</button>
+        </div>
+        <div id="cuenta-msg" class="d"></div>
+      </form>
+    </section>
   </main>
 </div>
 
@@ -134,8 +158,8 @@ function pintarCorre(filas) {
   $("#tab-corre").innerHTML = [...grupos].map(([dueno, fs]) => {
     const disp = fs.filter((f) => f.tipo === "disparador"), otras = fs.filter((f) => f.tipo !== "disparador");
     const tabla = !otras.length ? "" : `<div class="marco"><table><thead><tr><th>Nombre</th><th>Qué lo gatilla</th><th>Cada cuánto</th><th>Última corrida</th><th>Resultado</th><th class="n">Fallas 7 días</th></tr></thead><tbody>` +
-      otras.map((f) => `<tr><td>${esc(f.nombre)}${f.para_que ? `<small>${esc(f.para_que)}</small>` : ""}</td><td>${esc(f.tipo === "borde" && !f.para_que ? "Función de borde" : f.gatillo)}${f.tipo === "borde" && !f.para_que ? `<small>${esc(f.gatillo)}</small>` : ""}</td>
-        <td>${esc(cada(f.horario, f.zona)) || "—"}${f.vence ? `<small>declarado hasta el ${esc(f.vence.split("-").reverse().join("-"))}</small>` : ""}</td>
+      otras.map((f) => `<tr><td>${esc(f.nombre)}${f.para_que ? `<small>${esc(f.para_que)}</small>` : ""}</td><td>${esc(f.tipo === "borde" && !f.para_que ? TIPO.borde : f.gatillo)}${f.tipo === "borde" && !f.para_que ? `<small>${esc(f.gatillo)}</small>` : ""}</td>
+        <td>${esc(cada(f.horario, f.zona)) || "—"}${f.vence ? `<small>aprobado hasta el ${esc(f.vence.split("-").reverse().join("-"))}</small>` : ""}</td>
         <td>${cuando(f.ultima)}</td><td><span class="chip ${esc(f.tono)}">${esc(f.resultado)}</span></td><td class="n">${f.fallas7 == null ? "—" : f.fallas7 > 0 ? `<span class="chip ambar">${f.fallas7}</span>` : "0"}</td></tr>`).join("") + "</tbody></table></div>";
     const det = !disp.length ? "" : `<details><summary>${disp.length} disparador${disp.length > 1 ? "es" : ""} (la base no guarda cuándo corrieron)</summary><div class="marco">${disp.map((f) => `<div>${esc(f.nombre.split(" · ")[1])} <span class="chip">${esc(f.gatillo)}</span>${f.resultado === "apagado" ? ' <span class="chip ambar">apagado</span>' : ""}</div>`).join("")}</div></details>`;
     return `<h2>${esc(dueno)}</h2>${tabla}${det}`;
@@ -143,8 +167,8 @@ function pintarCorre(filas) {
 }
 function tarjeta(a) {
   return `<div class="aviso ${esc(a.gravedad)}"><div><div class="t">${esc(a.titulo)}</div>${a.detalle ? `<div class="d">${esc(a.detalle)}</div>` : ""}
-    <div class="m"><span class="chip">${esc(a.dueno)}</span> ${a.desde ? "desde el " + cuando(a.desde) : ""}</div></div>
-    ${a.se_puede_ver && !a.visto_en ? `<button class="b" data-visto="${esc(a.clave)}">Ya lo vi</button>` : ""}</div>`;
+    <div class="m"><span class="chip">${esc(a.dueno)}</span> ${a.desde ? "desde el " + cuando(a.desde) : ""}${a.veces > 1 ? ` · ${a.veces} veces, la última el ${cuando(a.ultima_en)}` : ""}</div></div>
+    ${a.se_puede_ver && !a.visto_en ? `<button class="b" data-visto="${esc(a.clave)}" data-dueno="${esc(a.dueno)}" data-origen="${esc(a.origen)}">Ya lo vi</button>` : ""}</div>`;
 }
 function pintarAvisos(as) {
   const ab = as.filter((a) => !a.visto_en), vi = as.filter((a) => a.visto_en), rojos = ab.some((a) => a.gravedad === "rojo");
@@ -160,20 +184,95 @@ function pintarVigia(v) {
 async function cargar() {
   const e = $("#error");
   try {
-    const [yo, avisos, corre] = await Promise.all([rpc("ctl_yo"), rpc("ctl_avisos"), rpc("ctl_que_corre")]);
-    pintarVigia(yo.vigia); pintarAvisos(avisos); pintarCorre(corre); e.classList.add("oculto");
+    const [yo, avisos, corre, sol, usu] = await Promise.all([rpc("ctl_yo"), rpc("ctl_avisos"), rpc("ctl_que_corre"), rpc("ctl_solicitudes"), rpc("ctl_usuarios")]);
+    pintarVigia(yo.vigia); pintarAvisos(avisos); pintarCorre(corre); pintarUsuarios(usu);
+    if (!$("#tab-solicitudes").contains(document.activeElement) || !document.activeElement.matches("input")) pintarSolicitudes(sol); e.classList.add("oculto");
   } catch (x) { e.textContent = "No pude leer la base: " + x.message + ". Lo que ves puede estar atrasado."; e.classList.remove("oculto"); }
 }
 function irA(tab) {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.tab === tab));
-  $("#tab-corre").classList.toggle("oculto", tab !== "corre"); $("#tab-avisos").classList.toggle("oculto", tab !== "avisos");
+  for (const t of ["corre", "avisos", "solicitudes", "usuarios"]) $("#tab-" + t).classList.toggle("oculto", t !== tab);
 }
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
 $("#tab-avisos").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-visto]"); if (!b) return;
   b.disabled = true;
-  try { await rpc("ctl_visto", { p_clave: b.dataset.visto }); } catch (x) { $("#error").textContent = x.message; $("#error").classList.remove("oculto"); b.disabled = false; return; }
+  try { await rpc("ctl_visto", { p_clave: b.dataset.visto, p_dueno: b.dataset.dueno, p_origen: b.dataset.origen }); } catch (x) { $("#error").textContent = x.message; $("#error").classList.remove("oculto"); b.disabled = false; return; }
   cargar();
+});
+
+// ---------- solicitudes ----------
+const DONDE = { base: "Reloj de la base", claude: "Tarea de Claude", windows: "Tarea de Windows" };
+const fecha = (f) => String(f).split("-").reverse().join("-");
+const masDias = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-CA", { timeZone: ZONA });
+let SOL = [];
+const horarioDe = (s) => cada(s.horario, s.donde === "base" ? "UTC" : "Chile") || "sin hora fija";
+const paraPegar = (t) => `<pre>${esc(t)}</pre><div class="fila"><button class="b" data-copiar="${esc(t)}">Copiar</button></div>`;
+function pintarSolicitudes(ss) {
+  SOL = ss;
+  const pend = ss.filter((s) => s.estado === "pendiente"), porVencer = ss.filter((s) => s.estado === "vencida" || (s.estado === "aprobada" && s.dias <= 14));
+  const crear = ss.filter((s) => s.estado === "aprobada" && s.donde !== "base" && !s.hecha_en && !s.de_origen);
+  const apagar = ss.filter((s) => ["vencida", "muerta"].includes(s.estado) && s.donde !== "base" && !s.apagada_en);
+  const vig = ss.filter((s) => s.estado === "aprobada"), hist = ss.filter((s) => ["rechazada", "muerta", "reemplazada"].includes(s.estado));
+  const n = pend.length + porVencer.length; $("#cuenta-s").innerHTML = n ? `<span class="cuenta ambar">${n}</span>` : "";
+  const caja = (s, extra) => `<div class="caja" data-id="${s.id}"><div class="t">${esc(s.nombre)} <span class="chip">${esc(s.dueno)}</span> <span class="chip">${DONDE[s.donde]}</span></div><div class="d">${esc(s.que_hace)}</div>${extra}</div>`;
+  let h = "<h2>Esperan tu decisión</h2>" + (pend.map((s) => caja(s, `<div>${esc(horarioDe(s))} · hasta el ${fecha(s.vence)}</div>
+      ${s.reemplaza ? `<div class="d">Cambia una que ya aprobaste. Hoy: ${esc(horarioDe({ ...s, horario: s.reemplaza.horario }))}${s.reemplaza.comando !== s.comando ? ", y también cambia lo que ejecuta" : ""}.</div>` : ""}
+      <pre>${esc(s.comando)}</pre><div class="fila"><button class="b verde" data-decidir="si">Aprobar</button><button class="b rojo" data-decidir="no">Rechazar</button><input name="nota" placeholder="Motivo (opcional)" maxlength="300"></div>`)).join("") || '<div class="vacio">Ninguna solicitud pendiente.</div>');
+  if (porVencer.length) h += "<h2>¿Renovar o matar?</h2>" + `<div class="fila" style="margin-bottom:10px"><label>Nueva fecha <input type="date" id="renovar-hasta" value="${masDias(90)}" min="${masDias(1)}" max="${masDias(370)}"></label><button class="b" data-renovar="todas" style="align-self:end">Renovar todas</button></div>` +
+    porVencer.map((s) => caja(s, `<div><span class="chip ${s.dias < 0 ? "rojo" : "ambar"}">${s.dias < 0 ? "venció" : "vence"} el ${fecha(s.vence)}</span> ${esc(horarioDe(s))}</div><div class="fila"><button class="b verde" data-renovar="una">Renovar</button>${s.fija ? "" : '<button class="b rojo" data-matar>Matar</button>'}</div>`)).join("");
+  if (crear.length) h += "<h2>Aprobadas, falta que su dueño las cree</h2>" + crear.map((s) => caja(s, paraPegar(`CONTROL: Jose aprobó la solicitud ${s.id} («${s.nombre}»). Créala tal como la pediste y confírmalo con: select control.solicitud_hecha(${s.id});`))).join("");
+  if (apagar.length) h += "<h2>Falta que su dueño las apague</h2>" + apagar.map((s) => caja(s, paraPegar(`CONTROL: la actividad «${s.nombre}» (solicitud ${s.id}) está ${s.estado}. Apágala y confírmalo con: select control.solicitud_hecha(${s.id});`))).join("");
+  h += `<details><summary>${vig.length} vigentes</summary>` + vig.map((s) => caja(s, `<div>${esc(horarioDe(s))} · hasta el ${fecha(s.vence)}${s.de_origen ? " · de origen" : ""}</div><details><summary>Qué ejecuta</summary><pre>${esc(s.comando)}</pre></details>${s.fija ? "" : '<div class="fila"><button class="b rojo" data-matar>Matar</button></div>'}`)).join("") + "</details>";
+  if (hist.length) h += `<details><summary>${hist.length} cerradas en los últimos 30 días</summary><div class="marco">${hist.map((s) => `<div>${esc(s.nombre)} <span class="chip">${esc(s.dueno)}</span> <span class="chip">${esc(s.estado)}</span> ${cuando(s.decidida_en)}${s.nota ? " · " + esc(s.nota) : ""}</div>`).join("")}</div></details>`;
+  const abiertos = [...document.querySelectorAll("#tab-solicitudes > details")].map((d) => d.open);
+  $("#tab-solicitudes").innerHTML = h;
+  document.querySelectorAll("#tab-solicitudes > details").forEach((d, i) => { d.open = !!abiertos[i]; });
+}
+function fallo(x) { $("#error").textContent = x.message; $("#error").classList.remove("oculto"); scrollTo(0, 0); }
+$("#tab-solicitudes").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.copiar) { await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = "Copiado"; return; }
+  const caja = b.closest("[data-id]"), s = caja && SOL.find((x) => x.id === Number(caja.dataset.id));
+  if ("matar" in b.dataset && !b.dataset.seguro) { b.dataset.seguro = "1"; b.textContent = "¿Seguro? Matar"; setTimeout(() => { if (b.isConnected) { delete b.dataset.seguro; b.textContent = "Matar"; } }, 5000); return; }
+  b.disabled = true;
+  try {
+    if (b.dataset.decidir) await rpc("ctl_decidir", { p_id: s.id, p_sello: s.sello, p_aprobar: b.dataset.decidir === "si", p_nota: caja.querySelector("input[name=nota]").value.trim() || null });
+    else if (b.dataset.renovar) await rpc("ctl_renovar", { p_ids: b.dataset.renovar === "una" ? [s.id] : SOL.filter((x) => x.estado === "vencida" || (x.estado === "aprobada" && x.dias <= 14)).map((x) => x.id), p_vence: $("#renovar-hasta").value });
+    else if ("matar" in b.dataset) await rpc("ctl_matar", { p_id: s.id });
+  } catch (x) { fallo(x); b.disabled = false; return; }
+  b.blur(); cargar();
+});
+
+// ---------- usuarios ----------
+const APP = (p) => p.split(":")[0];
+function pintarUsuarios(u) {
+  const ps = u.permisos, corte = (i) => (i === 0 || APP(ps[i].permiso) !== APP(ps[i - 1].permiso) ? "g" : "");
+  const sin = [...new Set(ps.filter((p) => !p.conectado).map((p) => APP(p.permiso)))];
+  if (!u.personas.length) { $("#permisos").innerHTML = '<div class="vacio">Los permisos todavía no se cargan.</div>'; return; }
+  $("#permisos").innerHTML = (sin.length ? `<div class="nota">Lo que marques aquí todavía no manda en: <b>${esc(sin.join(", "))}</b>. Cada dueño tiene que cambiar su app para que lea de aquí; mientras tanto sigue con su propia lista.</div>` : "") +
+    `<div class="marco"><table class="per"><thead><tr><th>Persona</th>${ps.map((p, i) => `<th class="${corte(i)}">${corte(i) ? esc(APP(p.permiso)) : "&nbsp;"}<small>${esc(p.titulo)}</small></th>`).join("")}</tr></thead><tbody>` +
+    u.personas.map((x) => `<tr><td>${esc(x.nombre)}<small>${esc(x.email)}</small><small>${x.programa ? "programa: no se cambia aquí" : !x.cuenta ? "sin cuenta: ponle una clave" : x.ultima ? "entró el " + cuando(x.ultima) : "nunca ha entrado"}</small></td>` +
+      ps.map((p, i) => `<td class="${corte(i)}"><input type="checkbox" aria-label="${esc(x.nombre + ": " + p.permiso)}" data-email="${esc(x.email)}" data-permiso="${esc(p.permiso)}" ${x.tiene.includes(p.permiso) ? "checked" : ""} ${p.fijo || x.programa ? "disabled" : ""}></td>`).join("") + "</tr>").join("") + "</tbody></table></div>";
+}
+$("#permisos").addEventListener("change", async (ev) => {
+  const c = ev.target.closest("input[data-permiso]"); if (!c) return;
+  c.disabled = true;
+  try { await rpc("ctl_permiso", { p_email: c.dataset.email, p_permiso: c.dataset.permiso, p_tiene: c.checked }); c.disabled = false; }
+  catch (x) { c.checked = !c.checked; c.disabled = false; fallo(x); }
+});
+$("#cuenta-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target, b = f.querySelector("button"), msg = $("#cuenta-msg"), email = f.email.value.trim().toLowerCase();
+  b.disabled = true; msg.textContent = "Guardando…";
+  try {
+    const u = await rpc("ctl_usuarios");
+    if (!u.personas.some((x) => x.email === email)) { if (!f.nombre.value.trim()) throw new Error("Es una persona nueva: escribe su nombre."); await rpc("ctl_persona", { p_email: email, p_nombre: f.nombre.value.trim() }); }
+    const { data, error } = await sb.functions.invoke("usuarios", { body: { accion: "control_clave", email, clave: f.clave.value } });
+    if (error) { let t = "No se pudo guardar la clave."; try { t = (await error.context.json()).error || t; } catch (e) { /* sin detalle */ } throw new Error(t); }
+    f.reset(); msg.textContent = data.nueva ? `Cuenta creada para ${email}. Ahora marca sus permisos arriba.` : `Clave cambiada para ${email}.`;
+  } catch (x) { msg.textContent = x.message; }
+  b.disabled = false; cargar();
 });
 
 // ---------- sesión ----------

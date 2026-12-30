@@ -9,3 +9,6 @@ begin
   notify pgrst, 'reload config';
   notify pgrst, 'reload schema';
 end $$;
+
+-- El único reloj propio de CONTROL, cada 10 minutos.
+select cron.schedule('control-vigia', '*/10 * * * *', 'select control._vigia()');

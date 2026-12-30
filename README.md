@@ -1,30 +1,67 @@
-# cromtek-control (LEEME)
+# CONTROL · LEEME
 
-Página donde se ve todo lo que corre solo en operaciones y qué falló. Este repositorio es la única fuente: la página (`index.html`) y el código de la base (`sql/`).
+CONTROL es un canal: los orquestadores publican alertas y piden actividades; Jose decide en la [página](https://josemosquera-star.github.io/cromtek-control/). CONTROL no decide qué es una alerta. Esto es lo único que hay que leer.
 
-- **Solo lee** los esquemas de los demás. Solo escribe en el esquema `control`.
-- **Público:** aquí no van claves, correos ni datos. La clave de `index.html` es la publicable de Supabase. Quién entra está en la tabla `control.usuarios`.
-- La página solo puede llamar a `ctl_yo`, `ctl_que_corre`, `ctl_avisos` y `ctl_visto`.
+Las puertas se llaman **desde la base** (Supabase `cromtek-operaciones`, por MCP o dentro de tus funciones). No funcionan desde una página ni con la llave pública. `p_dueno` es siempre el tuyo: `PAGOS`, `COBROS`, `COMEX`, `DESPACHO`, `FACTURADOR`, `LAUDUSLOCO`, `WMS`, `SERVICIO`, `COMISIONES`.
 
-## La base
+## Alertas
 
-| Archivo | Qué trae |
-|---|---|
-| `sql/01_control.sql` | tablas, funciones y permisos |
-| `sql/02_datos.sql` | dueños, plazos y lo declarado |
-| `sql/03_vigia.sql` | el único reloj propio, `control-vigia`, cada 10 minutos |
-| `sql/04_exponer.sql` | agrega `control` a los esquemas que la API expone |
+```sql
+-- Publicar. Misma pareja dueño + clave = misma alerta: se actualiza y cuenta las veces; si estaba cerrada, se reabre.
+select control.avisar('PAGOS', 'saldo-bci', 'rojo', 'El saldo de BCI no cuadra', 'Diferencia: $12.000');
+-- Cerrar la tuya cuando se arregla. Nadie más lo hace por ti.
+select control.resolver('PAGOS', 'saldo-bci', 'Cuadró con la lectura de las 18:20');
+-- «Estoy vivo». Si no vuelve en 30 minutos se abre una alerta roja sola, y se cierra cuando vuelve.
+select control.senal('LAUDUSLOCO', 'lector', 30, 'Lector de Laudus');
+```
 
-## Cómo se cambia
+- Gravedad: `rojo` o `ambar`. Título corto y en palabras de Jose: qué pasó.
+- No avises lo que falló una vez y se recuperó solo.
+- Para dejar de esperar una señal: `control.resolver` con la misma clave.
+- Dentro de una función tuya, que un error del canal no bote tu trabajo: `begin perform control.avisar(…); exception when others then null; end;`
 
-- **Declarar algo de afuera** (tarea de Claude o de Windows): una fila en `control.declarados`, con dueño, para qué sirve y vencimiento.
-- **Un prefijo nuevo:** una fila en `control.duenos`. Lo que no calza sale como «sin dueño».
-- **Un plazo** (horario de trabajo, minutos de espera): `control.ajustes`.
-- **Un aviso nuevo:** un bloque más en `control._condiciones`. Siempre una condición fija.
+## Actividades periódicas
 
-## Qué no se puede saber
+**Nadie crea, cambia ni quita relojes por su cuenta.** Un reloj sin aprobar, cambiado o borrado por fuera es una alerta roja.
 
-- Cuándo corrió un disparador: la base no lo guarda.
-- Una función de borde que nada en la base llama: hay que declararla.
-- Si corrió algo declarado sin huella en la base: dice «no se puede saber» y no avisa.
-- Un horario nuevo se juzga desde que el vigía lo ve por primera vez.
+```sql
+-- Pedir. Devuelve el número de la solicitud. Para cambiar una, se pide de nuevo con el mismo nombre.
+select control.solicitar('COBROS', 'cobros-resumen', 'base', 'Resume los cobros del día', '0 21 * * 1-5', 'select cobros.resumen()', '2027-03-30');
+select control.solicitud(31);         -- estado y qué te toca hacer
+select control.solicitud_hecha(31);   -- solo claude y windows: ya la creé, o ya la apagué
+```
+
+| `p_donde` | Quién la crea | Horario (5 campos, solo números) |
+|---|---|---|
+| `base` | CONTROL, al aprobarse. La quita al vencer o matarla | **UTC**: en verano, hora de Chile + 3; en invierno, + 4 |
+| `claude` | Tú, solo después de aprobada, y lo confirmas | Hora de Chile |
+| `windows` | Tú, solo después de aprobada, y lo confirmas | Hora de Chile, o vacío si está siempre encendida |
+
+- Vencimiento obligatorio, máximo un año. La página pregunta «renovar o matar» desde 14 días antes. **Si nadie contesta, el reloj se quita al vencer.**
+- Si tu tarea de Claude o Windows llama a `control.senal` con la clave igual al nombre de la solicitud, «Qué corre» muestra su última corrida.
+
+## Permisos
+
+```sql
+-- La única pregunta para todas las apps. Va dentro de tus funciones que corren como dueño (security definer).
+select control.puede(auth.jwt()->>'email', 'wms:bodega');
+-- Agregar un permiso de tu app. Nadie lo tiene hasta que Jose lo marque en Usuarios.
+select control.permiso_nuevo('WMS', 'wms:inventario', 'Hace inventario');
+```
+
+Los que hay: `select permiso, titulo from control.permisos_lista;`. Cambia tu app para que pregunte aquí y después borra tu tabla de usuarios. Las cuentas y claves se crean en la pestaña Usuarios (función de borde `usuarios`). Cuando DESPACHO deje de usar las acciones `listar` y `guardar`, se pueden quitar de esa función.
+
+## Condiciones provisorias
+
+CONTROL todavía mira por ti algunas tablas. Cuando publiques la tuya, apaga la de CONTROL, y **siempre antes de cambiar o borrar la tabla que mira**:
+
+```sql
+select condicion, dueno, que_mira from control.condiciones where activa;
+select control.relevar('PAGOS', 'banco_carga');
+```
+
+CONTROL mira siempre, porque no es de nadie: los relojes de la base y sus fallas, las señales y los vencimientos.
+
+## Para reinstalar
+
+`sql/` en orden, y `funciones/usuarios`. Quién entra y con qué permisos está solo en la base: este repositorio es público, aquí no van personas, claves ni datos. El vigía (`control-vigia`, cada 10 minutos) es el único reloj de CONTROL; si se detiene, la página lo dice en rojo.
