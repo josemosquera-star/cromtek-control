@@ -169,7 +169,7 @@ function pintarCorre(filas) {
 function tarjeta(a) {
   return `<div class="aviso ${esc(a.gravedad)}"><div><div class="t">${esc(a.titulo)}</div>${a.detalle ? `<div class="d">${esc(a.detalle)}</div>` : ""}
     <div class="m"><span class="chip">${esc(a.dueno)}</span> ${a.desde ? "desde el " + cuando(a.desde) : ""}${a.veces > 1 ? ` · ${a.veces} veces, la última el ${cuando(a.ultima_en)}` : ""}</div></div>
-    <div class="acc">${a.se_puede_ver && !a.visto_en ? `<button class="b" data-visto="${esc(a.clave)}" data-dueno="${esc(a.dueno)}" data-origen="${esc(a.origen)}">Ya lo vi</button>` : ""}<button class="b" data-descartar="${esc(a.clave)}" data-dueno="${esc(a.dueno)}" data-origen="${esc(a.origen)}">No corresponde</button></div></div>`;
+    <div class="acc">${a.se_puede_ver && !a.visto_en ? `<button class="b" data-visto="${esc(a.clave)}" data-dueno="${esc(a.dueno)}" data-origen="${esc(a.origen)}">Ya lo vi</button>` : ""}${a.origen === "control" && a.clave.startsWith("vencio:") ? '<button class="b" data-ir="solicitudes">Decidir</button>' : `<button class="b" data-descartar="${esc(a.clave)}" data-dueno="${esc(a.dueno)}" data-origen="${esc(a.origen)}">No corresponde</button>`}</div></div>`;
 }
 function pintarAvisos(as, desc) {
   const abiertos = [...document.querySelectorAll("#tab-avisos > details")].filter((d) => d.open).map((d) => d.className);
@@ -201,6 +201,7 @@ document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click
 $("#tab-avisos").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button"); if (!b) return;
   const d = b.dataset;
+  if (d.ir) return irA(d.ir);
   if (d.descartar && !d.seguro) { d.seguro = "1"; b.textContent = "¿No mostrarla más?"; setTimeout(() => { if (b.isConnected) { delete d.seguro; b.textContent = "No corresponde"; } }, 5000); return; }
   b.disabled = true;
   try {

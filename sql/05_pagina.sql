@@ -38,6 +38,7 @@ end $fn$;
 create or replace function control.ctl_descartar(p_clave text, p_dueno text, p_origen text) returns void language plpgsql security definer set search_path to 'pg_catalog' as $fn$
 declare e text := control._autorizado(); c record;
 begin
+  if p_origen = 'control' and p_clave like 'vencio:%' then raise exception 'Una actividad vencida se renueva o se mata en Solicitudes'; end if;
   if p_origen = 'canal' then
     update control.avisos set descartada_en = now(), descartada_por = e where origen = 'canal' and dueno = p_dueno and clave = p_clave and cerrado_en is null;
     if not found then raise exception 'Ese aviso ya no está abierto'; end if;

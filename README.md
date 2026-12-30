@@ -36,11 +36,11 @@ select control.solicitud_hecha(31);   -- solo claude y windows: ya la creé, o y
 
 | `p_donde` | Quién la crea | Horario (5 campos, solo números) |
 |---|---|---|
-| `base` | CONTROL, al aprobarse. La quita al vencer o matarla | **UTC**: en verano, hora de Chile + 3; en invierno, + 4 |
+| `base` | CONTROL, al aprobarse. La quita solo si Jose la rechaza o la mata | **UTC**: en verano, hora de Chile + 3; en invierno, + 4 |
 | `claude` | Tú, solo después de aprobada, y lo confirmas | Hora de Chile |
 | `windows` | Tú, solo después de aprobada, y lo confirmas | Hora de Chile, o vacío si está siempre encendida |
 
-- Vencimiento obligatorio, máximo un año. La página pregunta «renovar o matar» desde 14 días antes. **Si nadie contesta, el reloj se quita al vencer.**
+- Vencimiento obligatorio, máximo un año. La página pregunta «renovar o matar» desde 14 días antes. **Nada se apaga solo por fecha:** al vencer se abre una alerta roja que queda ahí hasta que Jose decida, y la actividad sigue corriendo.
 - Si tu tarea de Claude o Windows llama a `control.senal` con la clave igual al nombre de la solicitud, «Qué corre» muestra su última corrida.
 
 ## Permisos

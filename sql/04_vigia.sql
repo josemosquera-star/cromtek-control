@@ -105,11 +105,10 @@ begin
   exception when others then return query select * from control._ilegible('relojes', sqlerrm); end;
 
   return query select 'vence:' || s.vence, 'ambar'::text, 'CONTROL'::text, count(*) || case when count(*) = 1 then ' actividad vence' else ' actividades vencen' end || ' el ' || to_char(s.vence, 'DD-MM-YYYY'),
-      'Renueva o mata cada una en Solicitudes. Al día siguiente CONTROL quita los relojes que no hayas renovado.'::text, null::timestamptz, false
+      'Renueva o mata cada una en Solicitudes. Nada se apaga solo.'::text, null::timestamptz, false
       from control.solicitudes s where s.estado = 'aprobada' and s.vence between control._hoy() and control._hoy() + 14 group by s.vence;
-  return query select 'vencidas'::text, 'rojo'::text, 'CONTROL'::text, count(*) || case when count(*) = 1 then ' actividad vencida espera' else ' actividades vencidas esperan' end || ' tu decisión',
-      'Renueva o mata en Solicitudes: ' || left(string_agg(s.nombre, ', ' order by s.nombre), 400), null::timestamptz, false
-      from control.solicitudes s where s.estado = 'vencida' or (s.estado = 'aprobada' and s.vence < control._hoy()) having count(*) > 0;
+  return query select 'vencio:' || s.id || ':' || s.vence, 'rojo'::text, s.dueno, s.nombre || ' venció: renovar o matar', 'Venció el ' || to_char(s.vence, 'DD-MM-YYYY') || '. Sigue corriendo hasta que decidas en Solicitudes.',
+      (s.vence + 1)::timestamp at time zone 'America/Santiago', false from control.solicitudes s where s.estado = 'aprobada' and s.vence < control._hoy();
 
   -- ---------- provisorias: cada dueño apaga la suya con control.relevar ----------
   if control._activa('laudus_lector') then
@@ -189,14 +188,8 @@ begin
 end $fn$;
 
 create or replace function control._vigia() returns void language plpgsql security definer set search_path to 'pg_catalog' as $fn$
-declare s control.solicitudes;
 begin
-  -- lo vencido se apaga solo; queda esperando «renovar o matar»
-  for s in select * from control.solicitudes x where x.estado = 'aprobada' and x.vence < control._hoy() and x.nombre <> 'control-vigia' for update loop
-    if s.donde = 'base' then perform control._quitar_reloj(s.nombre); end if;
-    update control.solicitudes set estado = 'vencida' where id = s.id;
-  end loop;
-
+  -- el vigía nunca quita relojes: eso solo lo decide Jose en la página (rechazar o matar)
   delete from control.horarios_vistos h where not exists (select 1 from cron.job j where j.jobid = h.jobid);
   insert into control.horarios_vistos as h (jobid, horario, activo) select j.jobid, j.schedule, j.active from cron.job j
     on conflict (jobid) do update set horario = excluded.horario, activo = excluded.activo, visto_desde = now()
