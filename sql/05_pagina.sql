@@ -1,7 +1,7 @@
 -- CONTROL · lo que llama la página. Cada función revisa primero que quien llama pueda entrar a CONTROL.
 create or replace function control.ctl_yo() returns jsonb language plpgsql stable security definer set search_path to 'pg_catalog' as $fn$
 declare e text := control._autorizado();
-begin return jsonb_build_object('email', e, 'vigia', control._ajuste('vigia_ultima')::timestamptz); end $fn$;
+begin return jsonb_build_object('email', e, 'vigia', control._ajuste('vigia_ultima')::timestamptz, 'censo', (select c.recibido_en from control.censo c)); end $fn$;
 
 create or replace function control.ctl_que_corre() returns jsonb language plpgsql stable security definer set search_path to 'pg_catalog' as $fn$
 begin
@@ -46,14 +46,15 @@ begin
   end if;
   select * into c from control._condiciones() x where x.clave = p_clave and x.dueno = p_dueno;
   if not found then raise exception 'Ese aviso ya no está abierto'; end if;
-  insert into control.avisos as a (origen, dueno, clave, gravedad, titulo, detalle, abierto_en, descartada_en, descartada_por) values ('control', c.dueno, c.clave, c.gravedad, c.titulo, c.detalle, coalesce(c.desde, now()), now(), e)
-    on conflict (origen, dueno, clave) do update set descartada_en = now(), descartada_por = e;
+  insert into control.avisos as a (origen, dueno, clave, gravedad, titulo, detalle, abierto_en, descartada_en, descartada_por, casos)
+    values ('control', c.dueno, c.clave, c.gravedad, c.titulo, c.detalle, coalesce(c.desde, now()), now(), e, (select k.nombres from control._censo_casos() k where k.clave = c.clave))
+    on conflict (origen, dueno, clave) do update set descartada_en = now(), descartada_por = e, casos = excluded.casos;
 end $fn$;
 
 create or replace function control.ctl_descartadas() returns jsonb language plpgsql stable security definer set search_path to 'pg_catalog' as $fn$
 begin
   perform control._autorizado();
-  return (select coalesce(jsonb_agg(jsonb_build_object('clave', a.clave, 'dueno', a.dueno, 'titulo', a.titulo, 'cuando', a.descartada_en) order by a.descartada_en desc), '[]') from control.avisos a where a.descartada_en is not null);
+  return (select coalesce(jsonb_agg(jsonb_build_object('clave', a.clave, 'dueno', a.dueno, 'titulo', a.titulo, 'detalle', case when a.casos is not null then a.detalle end, 'cuando', a.descartada_en) order by a.descartada_en desc), '[]') from control.avisos a where a.descartada_en is not null);
 end $fn$;
 
 -- deshacer: si el problema sigue abierto, la alerta vuelve a verse

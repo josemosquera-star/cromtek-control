@@ -154,9 +154,11 @@ function cada(horario, zona) {
 
 // ---------- pintar ----------
 const TIPO = { borde: "Función de borde", reloj: "Reloj de la base" };
-function pintarCorre(filas) {
+const notaCenso = (c) => `<div class="nota"><b>Tareas de Claude:</b> ${c ? `según el censo del ${cuando(c)}.` : "el primer censo todavía no llega."}
+  No ve las tareas guardadas solo en la app de escritorio de Claude, ni las de otras cuentas. Muestra también tareas que no son de operaciones: si una no te interesa, márcala «No corresponde» en Avisos; vale para todas las que nombre esa alerta, y una tarea nueva vuelve a avisar.</div>`;
+function pintarCorre(filas, censo) {
   const grupos = new Map(); filas.forEach((f) => { if (!grupos.has(f.dueno)) grupos.set(f.dueno, []); grupos.get(f.dueno).push(f); });
-  $("#tab-corre").innerHTML = [...grupos].map(([dueno, fs]) => {
+  $("#tab-corre").innerHTML = notaCenso(censo) + ([...grupos].map(([dueno, fs]) => {
     const disp = fs.filter((f) => f.tipo === "disparador"), otras = fs.filter((f) => f.tipo !== "disparador");
     const tabla = !otras.length ? "" : `<div class="marco"><table><thead><tr><th>Nombre</th><th>Qué lo gatilla</th><th>Cada cuánto</th><th>Última corrida</th><th>Resultado</th><th class="n">Fallas 7 días</th></tr></thead><tbody>` +
       otras.map((f) => `<tr><td>${esc(f.nombre)}${f.para_que ? `<small>${esc(f.para_que)}</small>` : ""}</td><td>${esc(f.tipo === "borde" && !f.para_que ? TIPO.borde : f.gatillo)}${f.tipo === "borde" && !f.para_que ? `<small>${esc(f.gatillo)}</small>` : ""}</td>
@@ -164,7 +166,7 @@ function pintarCorre(filas) {
         <td>${cuando(f.ultima)}</td><td><span class="chip ${esc(f.tono)}">${esc(f.resultado)}</span></td><td class="n">${f.fallas7 == null ? "—" : f.fallas7 > 0 ? `<span class="chip ambar">${f.fallas7}</span>` : "0"}</td></tr>`).join("") + "</tbody></table></div>";
     const det = !disp.length ? "" : `<details><summary>${disp.length} disparador${disp.length > 1 ? "es" : ""} (la base no guarda cuándo corrieron)</summary><div class="marco">${disp.map((f) => `<div>${esc(f.nombre.split(" · ")[1])} <span class="chip">${esc(f.gatillo)}</span>${f.resultado === "apagado" ? ' <span class="chip ambar">apagado</span>' : ""}</div>`).join("")}</div></details>`;
     return `<h2>${esc(dueno)}</h2>${tabla}${det}`;
-  }).join("") || '<div class="vacio">Nada declarado.</div>';
+  }).join("") || '<div class="vacio">Nada declarado.</div>');
 }
 function tarjeta(a) {
   return `<div class="aviso ${esc(a.gravedad)}"><div><div class="t">${esc(a.titulo)}</div>${a.detalle ? `<div class="d">${esc(a.detalle)}</div>` : ""}
@@ -177,7 +179,7 @@ function pintarAvisos(as, desc) {
   $("#cuenta").innerHTML = ab.length ? `<span class="cuenta ${rojos ? "" : "ambar"}">${ab.length}</span>` : "";
   $("#tab-avisos").innerHTML = (ab.map(tarjeta).join("") || '<div class="vacio">Nada que avisar.</div>') +
     (vi.length ? `<details class="v"><summary>${vi.length} ya visto${vi.length > 1 ? "s" : ""}</summary>${vi.map(tarjeta).join("")}</details>` : "") +
-    (desc.length ? `<details class="n"><summary>${desc.length} marcada${desc.length > 1 ? "s" : ""} «No corresponde»</summary>${desc.map((d) => `<div class="aviso" style="border-left-color:var(--linea)"><div><div class="t">${esc(d.titulo)}</div><div class="m"><span class="chip">${esc(d.dueno)}</span> marcada el ${cuando(d.cuando)}</div></div><button class="b" data-deshacer="${esc(d.clave)}" data-dueno="${esc(d.dueno)}">Deshacer</button></div>`).join("")}</details>` : "");
+    (desc.length ? `<details class="n"><summary>${desc.length} marcada${desc.length > 1 ? "s" : ""} «No corresponde»</summary>${desc.map((d) => `<div class="aviso" style="border-left-color:var(--linea)"><div><div class="t">${esc(d.titulo)}</div>${d.detalle ? `<div class="d">${esc(d.detalle)}</div>` : ""}<div class="m"><span class="chip">${esc(d.dueno)}</span> marcada el ${cuando(d.cuando)}</div></div><button class="b" data-deshacer="${esc(d.clave)}" data-dueno="${esc(d.dueno)}">Deshacer</button></div>`).join("")}</details>` : "");
   document.querySelectorAll("#tab-avisos > details").forEach((d) => { d.open = abiertos.includes(d.className); });
 }
 function pintarVigia(v) {
@@ -189,7 +191,7 @@ async function cargar() {
   const e = $("#error");
   try {
     const [yo, avisos, corre, sol, usu, desc] = await Promise.all([rpc("ctl_yo"), rpc("ctl_avisos"), rpc("ctl_que_corre"), rpc("ctl_solicitudes"), rpc("ctl_usuarios"), rpc("ctl_descartadas")]);
-    pintarVigia(yo.vigia); pintarAvisos(avisos, desc); pintarCorre(corre); pintarUsuarios(usu);
+    pintarVigia(yo.vigia); pintarAvisos(avisos, desc); pintarCorre(corre, yo.censo); pintarUsuarios(usu);
     if (!$("#tab-solicitudes").contains(document.activeElement) || !document.activeElement.matches("input")) pintarSolicitudes(sol); e.classList.add("oculto");
   } catch (x) { e.textContent = "No pude leer la base: " + x.message + ". Lo que ves puede estar atrasado."; e.classList.remove("oculto"); }
 }

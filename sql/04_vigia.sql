@@ -57,17 +57,27 @@ begin
   return query select 'borde'::text, 'CONTROL'::text, 'usuarios'::text, 'Función de borde · la llama la pestaña Usuarios'::text, null::text, null::text, null::timestamptz,
       'sin registro'::text, 'gris'::text, null::bigint, 'Crea cuentas y pone claves'::text, null::date;
 
-  return query select 'declarado'::text, s.dueno, s.nombre, case s.donde when 'claude' then 'Claude' else 'Windows' end || case when s.horario is null then '' else ' · por hora' end, s.horario, 'Chile'::text, coalesce(n.ultima_en, h.t),
-      case when s.estado = 'vencida' then 'vencida' when n.clave is not null then case when n.ultima_en >= now() - make_interval(mins => n.cada_min) then 'ok' else 'sin señal' end
-           when s.hecha_en is null and not s.de_origen then 'aprobada, falta crearla' when h.t is null then 'no se puede saber'
-           when s.horario is null then case when h.t > now() - interval '10 minutes' then 'encendido' else 'sin latido' end
-           when h.t < control._cita(s.horario, now() - interval '2 hours', 'America/Santiago') then 'no corrió cuando le tocaba' else 'ok' end,
-      case when s.estado = 'vencida' then 'rojo' when n.clave is not null then case when n.ultima_en >= now() - make_interval(mins => n.cada_min) then 'verde' else 'rojo' end
-           when h.t is null then 'gris' when s.horario is null then case when h.t > now() - interval '10 minutes' then 'verde' else 'ambar' end
-           when h.t < control._cita(s.horario, now() - interval '2 hours', 'America/Santiago') then 'rojo' else 'verde' end,
-      null::bigint, s.que_hace, s.vence
-    from control.solicitudes s left join control.senales n on n.dueno = s.dueno and n.clave = s.nombre cross join lateral (select control._huella(s.nombre) t) h
-   where s.donde <> 'base' and s.estado in ('aprobada', 'vencida');
+  return query with q as (
+      select s.dueno d, s.nombre n, s.donde w, s.horario h, s.que_hace p, s.vence v, greatest(n.ultima_en, z.ultima_en, k.t) u,
+             case when s.estado = 'vencida' then 'vencida' when s.hecha_en is null and not s.de_origen then 'aprobada, falta crearla'
+                  when s.donde = 'claude' and f.recibido_en >= s.hecha_en and z.base is null then 'no existe en la cuenta' when z.encendida = false then 'apagada'
+                  when n.ultima_en < now() - make_interval(mins => n.cada_min) then 'sin señal' when z.resultado = 'error' then 'falló'
+                  when z.base is not null and z.ultima_en is null and n.clave is null then 'todavía no le toca' when n.clave is not null or z.base is not null then 'ok'
+                  when k.t is null then 'no se puede saber' when s.horario is null then case when k.t > now() - interval '10 minutes' then 'encendido' else 'sin latido' end
+                  when k.t < control._cita(s.horario, now() - interval '2 hours', 'America/Santiago') then 'no corrió cuando le tocaba' else 'ok' end r
+        from control.solicitudes s left join control.senales n on n.dueno = s.dueno and n.clave = s.nombre cross join lateral (select control._huella(s.nombre) t) k left join control.censo f on true
+        left join lateral (select t.* from control._censo() t where s.donde = 'claude' and t.base = control._sin_parentesis(s.nombre) order by t.encendida desc, t.ultima_en desc nulls last limit 1) z on true
+       where s.donde <> 'base' and s.estado in ('aprobada', 'vencida'))
+    select 'declarado'::text, q.d, q.n, case q.w when 'claude' then 'Claude' else 'Windows' end || case when q.h is null then '' else ' · por hora' end, q.h, 'Chile'::text, q.u, q.r,
+           case when q.r in ('ok', 'encendido') then 'verde' when q.r in ('no se puede saber', 'todavía no le toca', 'aprobada, falta crearla') then 'gris' when q.r in ('sin latido', 'apagada', 'no existe en la cuenta') then 'ambar' else 'rojo' end,
+           null::bigint, q.p, q.v from q;
+
+  -- lo que el censo vio y nadie pidió: se muestra igual
+  return query select 'declarado'::text, control._dueno(regexp_replace(t.nombre, '[^[:alnum:]].*$', '')), t.nombre, 'Claude'::text, t.horario, coalesce(t.zona, 'otra'), t.ultima_en,
+      case when not t.encendida then 'apagada' when d.si then 'no corresponde' when t.solicitud is not null then 'repetida' else 'sin solicitud' end, case when not t.encendida or d.si then 'gris' else 'rojo' end,
+      null::bigint, null::text, null::date
+    from control._censo() t cross join lateral (select exists (select 1 from control.avisos a where a.descartada_en is not null and a.clave like 'censo:sin_solicitud:%' and (t.nombre = any (a.casos) or t.nombre || ' [repetida]' = any (a.casos))) si) d
+   where t.repetida or (t.solicitud is null);
 end $fn$;
 
 -- funciones que todavía usan el nombre viejo de la cola de Laudus. No cuenta los comentarios ni a CONTROL: lo suyo se apaga con control.relevar
@@ -103,6 +113,9 @@ begin
         from r join q on q.nombre = r.nombre where q.horario <> r.horario or q.comando <> r.comando or not r.activo
       union all select 'falta:' || q.nombre, 'rojo', q.dueno, 'El reloj ' || q.nombre || ' desapareció', 'Está aprobado, pero alguien lo quitó por fuera. Si ya no sirve, mátalo en Solicitudes.', null, false from q where not exists (select 1 from r where r.nombre = q.nombre);
   exception when others then return query select * from control._ilegible('relojes', sqlerrm); end;
+
+  begin return query select c.clave, c.gravedad, 'CONTROL'::text, c.titulo, c.detalle, c.desde, true from control._censo_casos() c;
+  exception when others then return query select * from control._ilegible('censo de Claude', sqlerrm); end;
 
   return query select 'vence:' || s.vence, 'ambar'::text, 'CONTROL'::text, count(*) || case when count(*) = 1 then ' actividad vence' else ' actividades vencen' end || ' el ' || to_char(s.vence, 'DD-MM-YYYY'),
       'Renueva o mata cada una en Solicitudes. Nada se apaga solo.'::text, null::timestamptz, false

@@ -33,6 +33,8 @@ select clave, titulo from control.descartadas_de('PAGOS');
 select control.solicitar('COBROS', 'cobros-resumen', 'base', 'Resume los cobros del día', '0 21 * * 1-5', 'select cobros.resumen()', '2027-03-30');
 select control.solicitud(31);         -- estado y qué te toca hacer
 select control.solicitud_hecha(31);   -- solo claude y windows: ya la creé, o ya la apagué
+-- Solo para el censo diario de CONTROL: la lista completa de tareas de Claude de la cuenta. Reemplaza la foto anterior.
+select control.censo_recibir('[{"nombre": "COMEX · barrido diario de correo", "horario": "CRON_TZ=America/Santiago 30 2 * * *", "encendida": true, "ultima": "2026-12-30T05:32:54Z", "resultado": "SUCCEEDED"}]');
 ```
 
 | `p_donde` | Quién la crea | Horario (5 campos, solo números) |
@@ -43,6 +45,7 @@ select control.solicitud_hecha(31);   -- solo claude y windows: ya la creé, o y
 
 - Vencimiento obligatorio, máximo un año. La página pregunta «renovar o matar» desde 14 días antes. **Nada se apaga solo por fecha:** al vencer se abre una alerta roja que queda ahí hasta que la gerencia decida, y la actividad sigue corriendo.
 - Si tu tarea de Claude o Windows llama a `control.senal` con la clave igual al nombre de la solicitud, «Qué corre» muestra su última corrida.
+- **Tu tarea de Claude se llama igual que su solicitud** (un paréntesis al final no cuenta). El censo compara todos los días: una tarea encendida sin solicitud aprobada es alerta roja; una aprobada que falta, está apagada o terminó con error, ámbar.
 
 ## Permisos
 
