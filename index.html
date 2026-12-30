@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control · Cromtek</title>
+<style>
+  :root {
+    --fondo: #f6f7f9; --papel: #ffffff; --tinta: #1d2330; --suave: #5d6677; --linea: #e3e6ec;
+    --acento: #1f5fbf; --acento-suave: #e8f0fc; --verde: #1d7a46; --verde-suave: #e6f4ec;
+    --rojo: #b3261e; --rojo-suave: #fbeaea; --ambar: #8a5a00; --ambar-suave: #fff4dc; --radio: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--tinta); background: var(--fondo); }
+  header { background: var(--papel); border-bottom: 1px solid var(--linea); position: sticky; top: 0; z-index: 5; }
+  .barra { max-width: 1100px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; }
+  .marca { font-weight: 700; } .marca small { color: var(--suave); font-weight: 500; margin-left: 6px; }
+  nav { display: flex; gap: 4px; flex: 1; }
+  nav button { border: 0; background: none; padding: 8px 12px; border-radius: 8px; font: inherit; color: var(--suave); cursor: pointer; white-space: nowrap; }
+  nav button.activo { background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+  .cuenta { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--rojo); color: #fff; font-size: 12px; font-weight: 600; text-align: center; margin-left: 4px; }
+  .cuenta.ambar { background: var(--ambar); }
+  .quien { color: var(--suave); font-size: 13px; display: flex; gap: 10px; align-items: center; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px 20px 60px; }
+  h2 { font-size: 15px; margin: 22px 0 8px; }
+  h2 small { color: var(--suave); font-weight: 500; margin-left: 6px; }
+  label { display: grid; gap: 4px; font-size: 12px; color: var(--suave); }
+  input { font: inherit; padding: 7px 9px; border: 1px solid var(--linea); border-radius: 8px; background: var(--papel); color: var(--tinta); }
+  button.b { font: inherit; border: 1px solid var(--linea); background: var(--papel); color: var(--tinta); padding: 7px 12px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+  button.b.primario { background: var(--acento); border-color: var(--acento); color: #fff; }
+  button.b:disabled { opacity: .5; }
+  :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+  #vigia { color: var(--suave); font-size: 13px; margin: 0 0 14px; }
+  #vigia.mal { background: var(--rojo-suave); color: var(--rojo); padding: 10px 14px; border-radius: 8px; font-weight: 600; }
+  .aviso { background: var(--papel); border: 1px solid var(--linea); border-left: 5px solid var(--ambar); border-radius: var(--radio); padding: 12px 16px; margin-bottom: 10px; display: flex; gap: 16px; align-items: center; justify-content: space-between; }
+  .aviso.rojo { border-left-color: var(--rojo); }
+  .aviso .t { font-weight: 600; } .aviso .d { color: var(--suave); font-size: 13px; margin-top: 3px; overflow-wrap: anywhere; }
+  .aviso .m { font-size: 13px; margin-top: 5px; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--linea); color: var(--suave); white-space: nowrap; }
+  .chip.verde { background: var(--verde-suave); color: var(--verde); } .chip.rojo { background: var(--rojo-suave); color: var(--rojo); font-weight: 600; } .chip.ambar { background: var(--ambar-suave); color: var(--ambar); font-weight: 600; }
+  .marco { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 860px; }
+  th { text-align: left; font-size: 12px; font-weight: 500; color: var(--suave); padding: 8px 12px; border-bottom: 1px solid var(--linea); }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--linea); vertical-align: top; overflow-wrap: anywhere; }
+  tr:last-child td { border-bottom: 0; }
+  td small { display: block; color: var(--suave); font-size: 12px; }
+  th:nth-child(1) { width: 28%; } th:nth-child(2) { width: 22%; } th:nth-child(3) { width: 19%; } th:nth-child(4) { width: 11%; } th:nth-child(5) { width: 13%; } th:nth-child(6) { width: 7%; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  details { margin-top: 8px; color: var(--suave); font-size: 13px; } summary { cursor: pointer; padding: 4px 0; }
+  details .marco { padding: 8px 14px; } details .marco div { padding: 3px 0; overflow-wrap: anywhere; }
+  .error { background: var(--rojo-suave); color: var(--rojo); padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
+  .vacio { color: var(--suave); padding: 40px; text-align: center; }
+  #entrar { max-width: 360px; margin: 12vh auto; background: var(--papel); border: 1px solid var(--linea); border-radius: 14px; padding: 26px; display: grid; gap: 12px; }
+  #entrar h1 { margin: 0; font-size: 20px; }
+  .oculto { display: none !important; }
+  @media (max-width: 640px) { .barra, main { padding-left: 14px; padding-right: 14px; } nav { order: 3; flex-basis: 100%; } .marca { flex: 1; } #yo { display: none; } .aviso { flex-direction: column; align-items: stretch; gap: 10px; } }
+</style>
+</head>
+<body>
+<form id="entrar" class="oculto" autocomplete="on">
+  <h1>Control · Cromtek</h1>
+  <div id="entrar-error" class="error oculto" style="margin:0"></div>
+  <label>Correo <input id="correo" type="email" autocomplete="username" required></label>
+  <label>Clave <input id="clave" type="password" autocomplete="current-password" required></label>
+  <button class="b primario" type="submit">Entrar</button>
+</form>
+
+<div id="app" class="oculto">
+  <header><div class="barra">
+    <div class="marca">Control<small>Cromtek</small></div>
+    <nav><button data-tab="corre">Qué corre</button><button data-tab="avisos">Avisos<span id="cuenta"></span></button></nav>
+    <div class="quien"><span id="yo"></span><button class="b" id="salir">Salir</button></div>
+  </div></header>
+  <main>
+    <div id="error" class="error oculto"></div>
+    <p id="vigia"></p>
+    <section id="tab-corre"></section>
+    <section id="tab-avisos"></section>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// Clave publicable (pública por diseño). Sin usuario autorizado no se ve nada: todo pasa por las funciones control.ctl_*.
+const sb = supabase.createClient("https://neeugizzxvxriewwrzqy.supabase.co", "sb_publishable_XeOYwDbGj_Y78QDVsjdfOQ_D1-GxTry", { db: { schema: "control" } });
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ZONA = "America/Santiago";
+const cuando = (f) => (f ? new Date(f).toLocaleString("es-CL", { timeZone: ZONA, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).replace(",", "") : "—");
+async function rpc(fn, args = {}) { const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(error.message); return data; }
+
+// ---------- «cada cuánto»: de horario cron a palabras, en hora de Chile ----------
+function desfase() {            // horas entre UTC y Chile hoy
+  const d = new Date(), h = (z) => new Date(d.toLocaleString("en-US", { timeZone: z }));
+  return Math.round((h(ZONA) - h("UTC")) / 36e5);
+}
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+function campo(p, lo, hi) {
+  const r = [];
+  for (const x of p.split(",")) {
+    const m = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/.exec(x); if (!m) return null;
+    const a = m[1] === "*" ? lo : +m[1], b = m[2] ? +m[2] : m[1] === "*" || m[3] ? hi : a;
+    for (let i = a; i <= b; i += +(m[3] || 1)) r.push(i);
+  }
+  return r;
+}
+function cada(horario, zona) {
+  if (!horario) return "";
+  const f = horario.trim().split(/\s+/); if (f.length !== 5) return horario;
+  const [mi, ho, , , ds] = [campo(f[0], 0, 59), campo(f[1], 0, 23), 0, 0, campo(f[4], 0, 7)];
+  if (!mi || !ho || !ds || f[2] !== "*" || f[3] !== "*") return horario;
+  const dd = (n) => String(n).padStart(2, "0"), off = zona === "UTC" ? desfase() : 0;
+  const paso = mi.length > 1 ? mi[1] - mi[0] : 0;
+  let base, corre = 0;
+  if (mi.length > 3) {
+    base = paso === 1 ? "cada minuto" : `cada ${paso} min`;
+    if (f[1] !== "*") { const a = (ho[0] + off + 24) % 24, b = (ho.at(-1) + off + 24) % 24; base += `, de ${dd(a)}:${dd(mi[0])} a ${dd(b)}:${dd(mi.at(-1))}`; }
+  } else if (f[1] === "*") base = mi.length > 1 ? `cada ${paso} min` : `cada hora, al minuto ${dd(mi[0])}`;
+  else {
+    const t = ho.flatMap((h) => mi.map((m) => [h + off, m]));
+    if (new Set(t.map(([h]) => Math.floor(h / 24))).size > 1 && f[4] !== "*") return horario + " (UTC)";
+    corre = Math.floor(t[0][0] / 24);
+    base = t.map(([h, m]) => `${dd((h + 24) % 24)}:${dd(m)}`).sort().join(", ").replace(/, ([^,]*)$/, " y $1");
+  }
+  if (f[4] === "*") return mi.length > 3 || f[1] === "*" ? base : base + ", todos los días";
+  const d = [...new Set(ds.map((x) => ((x % 7) + corre + 7) % 7))].sort();
+  return base + ", " + (d.join() === "1,2,3,4,5" ? "lunes a viernes" : d.join() === "1,2,3,4,5,6" ? "lunes a sábado" : d.map((x) => DIAS[x]).join(" y "));
+}
+
+// ---------- pintar ----------
+const TIPO = { borde: "Función de borde", reloj: "Reloj de la base" };
+function pintarCorre(filas) {
+  const grupos = new Map(); filas.forEach((f) => { if (!grupos.has(f.dueno)) grupos.set(f.dueno, []); grupos.get(f.dueno).push(f); });
+  $("#tab-corre").innerHTML = [...grupos].map(([dueno, fs]) => {
+    const disp = fs.filter((f) => f.tipo === "disparador"), otras = fs.filter((f) => f.tipo !== "disparador");
+    const tabla = !otras.length ? "" : `<div class="marco"><table><thead><tr><th>Nombre</th><th>Qué lo gatilla</th><th>Cada cuánto</th><th>Última corrida</th><th>Resultado</th><th class="n">Fallas 7 días</th></tr></thead><tbody>` +
+      otras.map((f) => `<tr><td>${esc(f.nombre)}${f.para_que ? `<small>${esc(f.para_que)}</small>` : ""}</td><td>${esc(f.tipo === "borde" && !f.para_que ? "Función de borde" : f.gatillo)}${f.tipo === "borde" && !f.para_que ? `<small>${esc(f.gatillo)}</small>` : ""}</td>
+        <td>${esc(cada(f.horario, f.zona)) || "—"}${f.vence ? `<small>declarado hasta el ${esc(f.vence.split("-").reverse().join("-"))}</small>` : ""}</td>
+        <td>${cuando(f.ultima)}</td><td><span class="chip ${esc(f.tono)}">${esc(f.resultado)}</span></td><td class="n">${f.fallas7 == null ? "—" : f.fallas7 > 0 ? `<span class="chip ambar">${f.fallas7}</span>` : "0"}</td></tr>`).join("") + "</tbody></table></div>";
+    const det = !disp.length ? "" : `<details><summary>${disp.length} disparador${disp.length > 1 ? "es" : ""} (la base no guarda cuándo corrieron)</summary><div class="marco">${disp.map((f) => `<div>${esc(f.nombre.split(" · ")[1])} <span class="chip">${esc(f.gatillo)}</span>${f.resultado === "apagado" ? ' <span class="chip ambar">apagado</span>' : ""}</div>`).join("")}</div></details>`;
+    return `<h2>${esc(dueno)}</h2>${tabla}${det}`;
+  }).join("") || '<div class="vacio">Nada declarado.</div>';
+}
+function tarjeta(a) {
+  return `<div class="aviso ${esc(a.gravedad)}"><div><div class="t">${esc(a.titulo)}</div>${a.detalle ? `<div class="d">${esc(a.detalle)}</div>` : ""}
+    <div class="m"><span class="chip">${esc(a.dueno)}</span> ${a.desde ? "desde el " + cuando(a.desde) : ""}</div></div>
+    ${a.se_puede_ver && !a.visto_en ? `<button class="b" data-visto="${esc(a.clave)}">Ya lo vi</button>` : ""}</div>`;
+}
+function pintarAvisos(as) {
+  const ab = as.filter((a) => !a.visto_en), vi = as.filter((a) => a.visto_en), rojos = ab.some((a) => a.gravedad === "rojo");
+  $("#cuenta").innerHTML = ab.length ? `<span class="cuenta ${rojos ? "" : "ambar"}">${ab.length}</span>` : "";
+  $("#tab-avisos").innerHTML = (ab.map(tarjeta).join("") || '<div class="vacio">Nada que avisar.</div>') +
+    (vi.length ? `<details><summary>${vi.length} ya visto${vi.length > 1 ? "s" : ""}</summary>${vi.map(tarjeta).join("")}</details>` : "");
+}
+function pintarVigia(v) {
+  const min = v ? Math.round((Date.now() - new Date(v)) / 6e4) : null, mal = min == null || min > 30;
+  $("#vigia").className = mal ? "mal" : "";
+  $("#vigia").textContent = min == null ? "El vigía todavía no ha pasado." : mal ? `El vigía no pasa desde el ${cuando(v)}: los atrasos de los relojes pueden no verse.` : `El vigía pasó hace ${min < 1 ? "menos de 1" : min} min.`;
+}
+async function cargar() {
+  const e = $("#error");
+  try {
+    const [yo, avisos, corre] = await Promise.all([rpc("ctl_yo"), rpc("ctl_avisos"), rpc("ctl_que_corre")]);
+    pintarVigia(yo.vigia); pintarAvisos(avisos); pintarCorre(corre); e.classList.add("oculto");
+  } catch (x) { e.textContent = "No pude leer la base: " + x.message + ". Lo que ves puede estar atrasado."; e.classList.remove("oculto"); }
+}
+function irA(tab) {
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.tab === tab));
+  $("#tab-corre").classList.toggle("oculto", tab !== "corre"); $("#tab-avisos").classList.toggle("oculto", tab !== "avisos");
+}
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => irA(b.dataset.tab)));
+$("#tab-avisos").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-visto]"); if (!b) return;
+  b.disabled = true;
+  try { await rpc("ctl_visto", { p_clave: b.dataset.visto }); } catch (x) { $("#error").textContent = x.message; $("#error").classList.remove("oculto"); b.disabled = false; return; }
+  cargar();
+});
+
+// ---------- sesión ----------
+let RELOJ = null;
+async function iniciar() {
+  const { data: { session } } = await sb.auth.getSession();
+  const fuera = (msg) => { $("#entrar").classList.remove("oculto"); $("#app").classList.add("oculto"); if (msg) { $("#entrar-error").textContent = msg; $("#entrar-error").classList.remove("oculto"); } };
+  if (!session) return fuera();
+  let yo; try { yo = await rpc("ctl_yo"); } catch (x) { await sb.auth.signOut({ scope: "local" }); return fuera(x.message); }
+  $("#entrar").classList.add("oculto"); $("#app").classList.remove("oculto"); $("#yo").textContent = yo.email;
+  irA("avisos"); await cargar();
+  clearInterval(RELOJ); RELOJ = setInterval(() => { if (!document.hidden) cargar(); }, 120000);
+}
+$("#entrar").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); $("#entrar-error").classList.add("oculto");
+  const { error } = await sb.auth.signInWithPassword({ email: $("#correo").value.trim().toLowerCase(), password: $("#clave").value });
+  $("#clave").value = "";
+  if (error) { $("#entrar-error").textContent = "No pude entrar: " + error.message; $("#entrar-error").classList.remove("oculto"); return; }
+  iniciar();
+});
+$("#salir").addEventListener("click", async () => { await sb.auth.signOut({ scope: "local" }); location.reload(); });
+iniciar();
+</script>
+</body>
+</html>
