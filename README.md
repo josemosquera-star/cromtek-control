@@ -13,8 +13,7 @@ Página donde se ve todo lo que corre solo en operaciones y qué falló. Este re
 | `sql/01_control.sql` | tablas, funciones y permisos |
 | `sql/02_datos.sql` | dueños, plazos y lo declarado |
 | `sql/03_vigia.sql` | el único reloj propio, `control-vigia`, cada 10 minutos |
-
-Además, `control` debe estar en la lista de esquemas que la API expone.
+| `sql/04_exponer.sql` | agrega `control` a los esquemas que la API expone |
 
 ## Cómo se cambia
 
