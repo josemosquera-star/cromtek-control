@@ -2,8 +2,6 @@
 -- última señal de una actividad de afuera: su control.senal con el mismo nombre o, mientras su condición provisoria siga encendida, la huella que deja en la base
 create or replace function control._huella(p text) returns timestamptz language plpgsql stable set search_path to 'pg_catalog' as $fn$
 begin
-  if p = 'Lector de Laudus' and control._activa('laudus_lector') then return (select max(ultimo_latido) from laudus.lector_latido); end if;
-  if p = 'Escritor de Laudus' and control._activa('laudus_escritor') then return (select max(ultimo_latido) from laudus.escritor_latido); end if;
   if p = 'COMEX · barrido diario de correo' and control._activa('comex_barrido') then return (select max(procesado_en) from comex.comex_correo_barrido where thread_id like 'resumen:%'); end if;
   return null;
 exception when others then return null;
@@ -80,14 +78,6 @@ begin
    where t.repetida or (t.solicitud is null);
 end $fn$;
 
--- funciones que todavía usan el nombre viejo de la cola de Laudus. No cuenta los comentarios ni a CONTROL: lo suyo se apaga con control.relevar
-create or replace function control._nombre_viejo() returns table (n bigint, detalle text) language sql stable set search_path to 'pg_catalog' as $fn$
-  with f as (select control._dueno(s.nspname) dueno, s.nspname || '.' || p.proname nombre from pg_proc p join pg_namespace s on s.oid = p.pronamespace
-              where p.prokind in ('f', 'p') and s.nspname not in ('pg_catalog', 'information_schema', 'control')
-                and regexp_replace(p.prosrc, '--[^\n]*', '', 'g') ~ ('\mcomex_' || 'laudus_(cola|agente)\M')),
-  g as (select f.dueno, count(*) c, string_agg(f.nombre, ', ' order by f.nombre) lista from f group by 1)
-  select coalesce(sum(g.c), 0)::bigint, string_agg(g.dueno || ' (' || g.c || '): ' || g.lista, ' · ' order by g.dueno) from g $fn$;
-
 create or replace function control._ilegible(p_que text, p_error text) returns table (clave text, gravedad text, dueno text, titulo text, detalle text, desde timestamptz, se_puede_ver boolean)
 language sql stable set search_path to 'pg_catalog' as $fn$
   select 'ilegible:' || p_que, 'ambar', 'CONTROL', 'Control no pudo revisar: ' || p_que, left(p_error, 200) || ' · Si su dueño ya publica esta alerta, que la apague con control.relevar.', null::timestamptz, false $fn$;
@@ -95,11 +85,9 @@ language sql stable set search_path to 'pg_catalog' as $fn$
 -- Si un esquema ajeno cambia y un bloque no se puede leer, sale un aviso en vez de caerse la página.
 create or replace function control._condiciones() returns table (clave text, gravedad text, dueno text, titulo text, detalle text, desde timestamptz, se_puede_ver boolean)
 language plpgsql stable set search_path to 'pg_catalog' as $fn$
-declare ahora timestamp := now() at time zone 'America/Santiago'; laboral boolean; lat interval := make_interval(mins => control._ajuste('latido_min')::integer);
+declare ahora timestamp := now() at time zone 'America/Santiago';
         pegado interval := make_interval(mins => control._ajuste('pegado_min')::integer);
 begin
-  laboral := extract(isodow from ahora) <= 5 and ahora::time between control._ajuste('trabajo_desde')::time and control._ajuste('trabajo_hasta')::time;
-
   -- ---------- lo propio de CONTROL ----------
   return query select 'senal:' || n.clave, 'rojo'::text, n.dueno, n.titulo || ': no da señal', 'Tenía que avisar cada ' || n.cada_min || ' minutos. Última señal: ' || to_char(n.ultima_en at time zone 'America/Santiago', 'DD-MM HH24:MI') || '.',
       n.ultima_en + make_interval(mins => n.cada_min), false from control.senales n where n.ultima_en < now() - make_interval(mins => n.cada_min);
@@ -124,23 +112,6 @@ begin
       (s.vence + 1)::timestamp at time zone 'America/Santiago', false from control.solicitudes s where s.estado = 'aprobada' and s.vence < control._hoy();
 
   -- ---------- provisorias: cada dueño apaga la suya con control.relevar ----------
-  if control._activa('laudus_lector') then
-  begin return query select 'latido:lector'::text, 'rojo'::text, 'LAUDUSLOCO'::text, 'El lector de Laudus no da señal'::text, 'Mientras siga así, nadie recibe datos nuevos de Laudus.'::text, x.t, false
-      from (select max(ultimo_latido) t from laudus.lector_latido) x where laboral and coalesce(x.t, '-infinity') < now() - lat;
-  exception when others then return query select * from control._ilegible('lector', sqlerrm); end;
-  end if;
-  if control._activa('laudus_escritor') then
-  begin return query select 'latido:escritor'::text, 'rojo'::text, 'LAUDUSLOCO'::text, 'El escritor de Laudus no da señal'::text, 'Lo aprobado no se escribe en Laudus hasta que vuelva.'::text, x.t, false
-      from (select max(ultimo_latido) t from laudus.escritor_latido) x where laboral and coalesce(x.t, '-infinity') < now() - lat;
-  exception when others then return query select * from control._ilegible('escritor', sqlerrm); end;
-  end if;
-  if control._activa('laudus_token') then
-  begin return query select 'token:laudus'::text, case when x.v <= now() then 'rojo' else 'ambar' end, 'LAUDUSLOCO'::text,
-      case when x.v <= now() then 'El token de Laudus está vencido' else 'El token de Laudus vence en menos de 24 horas' end,
-      'Vence el ' || to_char(x.v at time zone 'America/Santiago', 'DD-MM HH24:MI') || '.', least(x.v - interval '24 hours', now()), false
-      from (select a.token_vence v from laudus.lector_latido a order by a.ultimo_latido desc limit 1) x where x.v < now() + interval '24 hours';
-  exception when others then return query select * from control._ilegible('token', sqlerrm); end;
-  end if;
   if control._activa('banco_carga') then
   begin return query select 'banco:carga'::text, 'rojo'::text, 'PAGOS'::text, 'El banco no cargó hoy'::text,
       'Última carga buena: ' || coalesce(to_char((select max(b.inicio) from banco.cargas b where b.ok) at time zone 'America/Santiago', 'DD-MM HH24:MI'), 'ninguna') || '.',
@@ -158,19 +129,6 @@ begin
         from l where l.resultado ? 'error' or l.resultado->'saldos' ? 'error' or not l.resultado ? 'saldos';
   exception when others then return query select * from control._ilegible('saldos', sqlerrm); end;
   end if;
-  if control._activa('laudus_escrituras') then
-  begin return query select 'escritura:' || e.id, 'rojo'::text, coalesce(nullif(control._dueno(e.solicitante), 'sin dueño'), e.solicitante), 'Laudus: la escritura ' || e.id || case e.estado when 'dudosa' then ' quedó en duda' else ' no se hizo' end,
-      concat_ws(' — ', left(e.motivo, 160), left(e.error, 160)), coalesce(e.terminado_en, e.creado_en), true
-      from laudus.escrituras e where e.estado in ('error', 'dudosa')
-       and not exists (select 1 from laudus.escrituras x where x.id > e.id and x.solicitante = e.solicitante and x.estado = 'escrita'
-                          and (x.marca = e.marca or x.huella = e.huella or (x.metodo = e.metodo and x.ruta = e.ruta and x.cuerpo = e.cuerpo)));
-  exception when others then return query select * from control._ilegible('escrituras de Laudus', sqlerrm); end;
-  end if;
-  if control._activa('laudus_retornos') then
-  begin return query select 'retorno:' || r.id, 'ambar'::text, control._dueno(r.funcion), 'No se pudo avisar el resultado de la escritura ' || coalesce(r.escritura::text, '(sin número)'),
-      r.funcion || ': ' || left(r.error, 160), r.cuando, true from laudus.retornos_errores r;
-  exception when others then return query select * from control._ilegible('retornos de Laudus', sqlerrm); end;
-  end if;
   if control._activa('monday_pegado') then
   begin return query select 'pegado:monday'::text, 'ambar'::text, 'DESPACHO'::text, count(*) || ' acciones hacia Monday pegadas', 'La más vieja espera hace más de ' || control._ajuste('pegado_min') || ' minutos.', min(a.creado), false
       from despacho.acciones a where a.estado = 'pendiente' and a.creado < now() - pegado having count(*) > 0;
@@ -185,12 +143,6 @@ begin
   begin return query select 'duplicado:' || p.id, 'ambar'::text, 'COMEX'::text, 'Posible código duplicado: ' || p.sku || ' y ' || p.cand_sku, p.motivo, p.creado, false
       from comex.comex_pn_alerta_dup p where p.estado not in ('descartada', 'unificada') and p.creado >= control._ajuste('duplicados_desde')::timestamptz;
   exception when others then return query select * from control._ilegible('códigos duplicados', sqlerrm); end;
-  end if;
-  if control._activa('nombre_viejo') then
-  begin return query select 'nombre_viejo:cola'::text, 'ambar'::text, 'LAUDUSLOCO'::text,
-      case when v.n = 1 then '1 función todavía usa' else v.n || ' funciones todavía usan' end || ' el nombre viejo de la cola de Laudus (comex.comex_' || 'laudus_cola o comex.comex_' || 'laudus_agente)',
-      v.detalle, null::timestamptz, false from control._nombre_viejo() v where to_regclass('laudus.lecturas') is not null and v.n > 0;
-  exception when others then return query select * from control._ilegible('nombre viejo de la cola', sqlerrm); end;
   end if;
 
   if control._activa('comex_barrido') then
